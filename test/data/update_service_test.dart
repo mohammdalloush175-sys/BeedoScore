@@ -18,6 +18,8 @@ void main() {
             'publishedAt': '2026-12-29',
             'downloadUrl':
                 'https://github.com/mohammdalloush175-sys/BeedoScore/releases/download/v1.1.0/Beedo-Score.apk',
+            'iosDownloadUrl':
+                'https://github.com/mohammdalloush175-sys/BeedoScore/releases/download/v1.1.0/Beedo-Score-iOS.ipa',
             'downloadPageUrl': '/apps/beedo-score/',
             'releaseNotes': 'تحسينات جديدة',
           })),
@@ -35,6 +37,10 @@ void main() {
       expect(result.status, UpdateCheckStatus.updateAvailable);
       expect(result.hasUpdate, isTrue);
       expect(result.remoteInfo?.versionName, '1.1.0');
+      expect(
+        result.remoteInfo?.iosDownloadUrl,
+        'https://github.com/mohammdalloush175-sys/BeedoScore/releases/download/v1.1.0/Beedo-Score-iOS.ipa',
+      );
       expect(
         result.remoteInfo?.resolvedUpdatePageUri.toString(),
         'https://mohammd-apps.web.app/apps/beedo-score/',

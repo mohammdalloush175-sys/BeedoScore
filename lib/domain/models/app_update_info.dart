@@ -7,6 +7,7 @@ class AppUpdateInfo {
     required this.downloadUrl,
     required this.downloadPageUrl,
     required this.releaseNotes,
+    this.iosDownloadUrl = '',
   });
 
   static const String _portalBaseOrigin = 'https://mohammd-apps.web.app';
@@ -17,6 +18,7 @@ class AppUpdateInfo {
   final String versionName;
   final String publishedAt;
   final String downloadUrl;
+  final String iosDownloadUrl;
   final String downloadPageUrl;
   final String releaseNotes;
 
@@ -48,6 +50,7 @@ class AppUpdateInfo {
       versionName: rawName,
       publishedAt: (json['publishedAt'] as String? ?? '').trim(),
       downloadUrl: (json['downloadUrl'] as String? ?? '').trim(),
+      iosDownloadUrl: (json['iosDownloadUrl'] as String? ?? '').trim(),
       downloadPageUrl:
           (json['downloadPageUrl'] as String? ?? defaultPageUrl).trim(),
       releaseNotes: (json['releaseNotes'] as String? ?? '').trim(),

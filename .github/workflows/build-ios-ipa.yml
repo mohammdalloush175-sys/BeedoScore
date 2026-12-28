@@ -1,0 +1,79 @@
+name: Build iOS IPA (Unsigned)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing GitHub release tag (e.g. v1.0.0) to attach Beedo-Score-iOS.ipa to'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-ipa:
+    name: Build Beedo-Score-iOS.ipa (macOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Flutter environment info
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run unit and widget tests
+        run: flutter test
+
+      - name: Build iOS release (unsigned)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          rm -rf build/ipa Beedo-Score-iOS.ipa
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/Runner.app
+          (cd build/ipa && zip -r -9 ../../Beedo-Score-iOS.ipa Payload)
+          ls -lh Beedo-Score-iOS.ipa
+
+      - name: Upload iOS IPA build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Beedo-Score-iOS-ipa
+          path: Beedo-Score-iOS.ipa
+          if-no-files-found: error
+
+      - name: Attach Beedo-Score-iOS.ipa to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ] && [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          if [ -n "$TAG" ]; then
+            echo "Uploading Beedo-Score-iOS.ipa to GitHub Release: $TAG"
+            gh release upload "$TAG" Beedo-Score-iOS.ipa --clobber
+          else
+            echo "No release tag specified; skipping GitHub Release upload."
+          fi

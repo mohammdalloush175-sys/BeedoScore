@@ -221,11 +221,13 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                 ),
                 const SizedBox(height: 10),
 
-                // Share App (APK)
+                // Share App (APK on Android / Download link on iOS & Web)
                 _SettingsActionTile(
                   icon: Icons.share_rounded,
                   title: 'مشاركة التطبيق',
-                  subtitle: 'مشاركة ملف التطبيق (APK) مع الأصدقاء',
+                  subtitle: widget.shareService.supportsApkShare
+                      ? 'مشاركة ملف التطبيق (APK) مع الأصدقاء'
+                      : 'مشاركة رابط تحميل التطبيق مع الأصدقاء',
                   isLoading: _isSharing,
                   onTap: _handleShareApp,
                 ),
