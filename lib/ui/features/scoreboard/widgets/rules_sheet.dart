@@ -85,6 +85,14 @@ class _RulesSheet extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _RuleCard(
+              icon: Icons.visibility_off_rounded,
+              title: 'انسحاب المعتم وفائز الدق السابق',
+              body:
+                  'إذا انسحب اللاعب المعتم أو فائز الدق السابق يخسر نقطة واحدة (-1) تذهب لفائز الجولة الحالية حتى لو كانت الجولة مدبّلة ×2. كما أن من يسحب من السحابة يحق له التدبيل ولا يحق له الانسحاب.',
+              accentColor: colors.coralDanger,
+            ),
+            const SizedBox(height: 10),
+            _RuleCard(
               icon: Icons.warning_amber_rounded,
               title: 'النقطة الأخيرة',
               body:

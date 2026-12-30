@@ -68,6 +68,137 @@ class ScoreboardScreen extends StatelessWidget {
     HapticFeedback.heavyImpact();
   }
 
+  Future<void> _showDealerPicker(
+    BuildContext context,
+    MatchState match,
+  ) async {
+    HapticFeedback.lightImpact();
+    final colors = context.beedoColors;
+    final activePlayers = match.activePlayers;
+    final currentDealerId = match.currentDealer?.id;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheetContext) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Icon(Icons.style_rounded, color: colors.mintGain, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'بدء الفت من لاعب محدد',
+                        style:
+                            Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.textPrimary,
+                                ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'اختر اللاعب الذي عليه الفت في الجولة الحالية وسيتحرك الدور بعده تلقائياً حسب الترتيب.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: colors.textSecondary,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final player in activePlayers) ...[
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () async {
+                        HapticFeedback.lightImpact();
+                        await viewModel.setCurrentDealer(player.id);
+                        if (sheetContext.mounted) {
+                          Navigator.of(sheetContext).pop();
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: player.id == currentDealerId
+                              ? colors.mintWash
+                              : colors.background,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: player.id == currentDealerId
+                                ? colors.mintGain.withValues(alpha: 0.65)
+                                : colors.border,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.style_rounded,
+                              size: 18,
+                              color: player.id == currentDealerId
+                                  ? colors.mintGain
+                                  : colors.textMuted,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                player.name,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (player.id == currentDealerId)
+                              Text(
+                                'عليه الفت حالياً',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.mintGain,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -98,6 +229,8 @@ class ScoreboardScreen extends StatelessWidget {
                     child: Column(
                       children: [
                         _buildTopBar(context, colors, match),
+                        if (match.currentDealer != null && !match.isMatchOver)
+                          _buildDealerBar(context, colors, match),
                         Expanded(
                           child: ListView(
                             padding: EdgeInsets.fromLTRB(
@@ -117,9 +250,13 @@ class ScoreboardScreen extends StatelessWidget {
                                     player: player,
                                     isLastRoundWinner:
                                         match.lastRoundWinnerId == player.id,
+                                    isCurrentDealer:
+                                        match.currentDealer?.id == player.id,
                                     isSelectedWinner:
                                         viewModel.selectedWinnerId == player.id,
                                     isWithdrawn: viewModel.withdrawnIds
+                                        .contains(player.id),
+                                    isBlind: viewModel.blindIds
                                         .contains(player.id),
                                     previewDelta: showPreviewDeltas
                                         ? preview.deltas[player.id]
@@ -135,6 +272,10 @@ class ScoreboardScreen extends StatelessWidget {
                                     onToggleWithdraw: () {
                                       HapticFeedback.lightImpact();
                                       viewModel.toggleWithdraw(player.id);
+                                    },
+                                    onToggleBlind: () {
+                                      HapticFeedback.lightImpact();
+                                      viewModel.toggleBlind(player.id);
                                     },
                                   ),
                                 ),
@@ -198,6 +339,79 @@ class ScoreboardScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildDealerBar(
+    BuildContext context,
+    BeedoPalette colors,
+    MatchState match,
+  ) {
+    final dealer = match.currentDealer!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _showDealerPicker(context, match),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: colors.mintGain.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.style_rounded,
+                  size: 16,
+                  color: colors.mintGain,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  'الفت على:',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    dealer.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: colors.mintGain,
+                    ),
+                  ),
+                ),
+                Text(
+                  'تغيير',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textMuted,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.swap_horiz_rounded,
+                  size: 16,
+                  color: colors.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

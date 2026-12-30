@@ -25,6 +25,11 @@ class MatchViewModel extends ChangeNotifier {
   List<String> _draftPlayers = [];
   List<String> get draftPlayers => List.unmodifiable(_draftPlayers);
 
+  int _initialDealerIndex = 0;
+  int get initialDealerIndex => _draftPlayers.isEmpty
+      ? 0
+      : _initialDealerIndex.clamp(0, _draftPlayers.length - 1);
+
   int _startingScore = GameEngine.defaultStartingScore;
   int get startingScore => _startingScore;
 
@@ -35,7 +40,7 @@ class MatchViewModel extends ChangeNotifier {
 
   // --- App Update State ---
   CurrentAppVersion _currentVersion =
-      const CurrentAppVersion(versionName: '1.0.0', versionCode: 1);
+      const CurrentAppVersion(versionName: '1.1.0', versionCode: 2);
   CurrentAppVersion get currentVersion => _currentVersion;
 
   UpdateCheckResult? _updateResult;
@@ -62,6 +67,9 @@ class MatchViewModel extends ChangeNotifier {
 
   final Set<String> _withdrawnIds = {};
   Set<String> get withdrawnIds => Set.unmodifiable(_withdrawnIds);
+
+  final Set<String> _blindIds = {};
+  Set<String> get blindIds => Set.unmodifiable(_blindIds);
 
   bool _isDoubled = false;
   bool get isDoubled => _isDoubled;
@@ -149,6 +157,13 @@ class MatchViewModel extends ChangeNotifier {
     if (index < 0 || index >= _draftPlayers.length) return;
     final next = List<String>.from(_draftPlayers)..removeAt(index);
     _draftPlayers = next;
+    if (_draftPlayers.isEmpty) {
+      _initialDealerIndex = 0;
+    } else if (index < _initialDealerIndex) {
+      _initialDealerIndex -= 1;
+    } else if (_initialDealerIndex >= _draftPlayers.length) {
+      _initialDealerIndex = _draftPlayers.length - 1;
+    }
     _persistSetupDraft();
     notifyListeners();
   }
@@ -160,13 +175,30 @@ class MatchViewModel extends ChangeNotifier {
     final moved = next.removeAt(oldIndex);
     next.insert(newIndex, moved);
     _draftPlayers = next;
+    if (_initialDealerIndex == oldIndex) {
+      _initialDealerIndex = newIndex;
+    } else if (oldIndex < _initialDealerIndex &&
+        newIndex >= _initialDealerIndex) {
+      _initialDealerIndex -= 1;
+    } else if (oldIndex > _initialDealerIndex &&
+        newIndex <= _initialDealerIndex) {
+      _initialDealerIndex += 1;
+    }
     _persistSetupDraft();
+    notifyListeners();
+  }
+
+  void setInitialDealerIndex(int index) {
+    if (index < 0 || index >= _draftPlayers.length) return;
+    if (_initialDealerIndex == index) return;
+    _initialDealerIndex = index;
     notifyListeners();
   }
 
   void clearAllDraftPlayers() {
     if (_draftPlayers.isEmpty) return;
     _draftPlayers = [];
+    _initialDealerIndex = 0;
     _persistSetupDraft();
     notifyListeners();
   }
@@ -201,6 +233,7 @@ class MatchViewModel extends ChangeNotifier {
     final match = _engine.createMatch(
       playerNames: _draftPlayers,
       startingScore: _startingScore,
+      initialDealerIndex: initialDealerIndex,
     );
     _activeMatch = match;
     _resetPendingRound();
@@ -208,6 +241,16 @@ class MatchViewModel extends ChangeNotifier {
     await _repository.saveLastPlayerNames(_draftPlayers);
     await _repository.saveLastStartingScore(_startingScore);
     await _repository.saveActiveMatch(match);
+    notifyListeners();
+  }
+
+  Future<void> setCurrentDealer(String playerId) async {
+    final match = _activeMatch;
+    if (match == null || match.isMatchOver) return;
+    final updated = _engine.setCurrentDealer(match, playerId);
+    if (updated.currentDealerId == match.currentDealerId) return;
+    _activeMatch = updated;
+    await _repository.saveActiveMatch(updated);
     notifyListeners();
   }
 
@@ -220,6 +263,7 @@ class MatchViewModel extends ChangeNotifier {
       state: match,
       winnerId: _selectedWinnerId,
       withdrawnIds: _withdrawnIds,
+      blindIds: _blindIds,
       isDoubled: _isDoubled,
     );
   }
@@ -268,6 +312,20 @@ class MatchViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleBlind(String playerId) {
+    final match = _activeMatch;
+    if (match == null || match.isMatchOver) return;
+    final player = match.playerById(playerId);
+    if (player == null || !player.isActive) return;
+
+    if (_blindIds.contains(playerId)) {
+      _blindIds.remove(playerId);
+    } else {
+      _blindIds.add(playerId);
+    }
+    notifyListeners();
+  }
+
   void toggleDouble() {
     final match = _activeMatch;
     if (match == null || match.isMatchOver) return;
@@ -288,6 +346,7 @@ class MatchViewModel extends ChangeNotifier {
       state: match,
       winnerId: winnerId,
       withdrawnIds: _withdrawnIds,
+      blindIds: _blindIds,
       isDoubled: _isDoubled,
     );
 
@@ -346,6 +405,7 @@ class MatchViewModel extends ChangeNotifier {
   void _resetPendingRound() {
     _selectedWinnerId = null;
     _withdrawnIds.clear();
+    _blindIds.clear();
     _isDoubled = false;
   }
 

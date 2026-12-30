@@ -18,10 +18,12 @@ class GameEngine {
   static const int minStartingScore = 1;
   static const int maxStartingScore = 100;
 
-  /// Creates a new match from ordered player names and starting score.
+  /// Creates a new match from ordered player names, starting score, and
+  /// optional [initialDealerIndex] (who deals Round 1, advancing in order).
   MatchState createMatch({
     required List<String> playerNames,
     int startingScore = defaultStartingScore,
+    int initialDealerIndex = 0,
   }) {
     if (startingScore < minStartingScore || startingScore > maxStartingScore) {
       throw RangeError.range(
@@ -52,19 +54,30 @@ class GameEngine {
         ),
     ];
 
+    final safeDealerIndex = initialDealerIndex.clamp(0, players.length - 1);
+
     return MatchState(
       players: players,
       rounds: const [],
       startingScore: startingScore,
       lastRoundWinnerId: null,
+      currentDealerId: players[safeDealerIndex].id,
     );
   }
 
   /// Calculates validation status and exact per-player point deltas for a pending round.
+  ///
+  /// Withdrawal penalty rule:
+  /// - A normal withdrawn player pays `0`.
+  /// - A withdrawn player who is either marked blind (`معتم`) in this round OR
+  ///   won the previous round (`state.lastRoundWinnerId`) pays `1` point
+  ///   (always `1`, even if the round is doubled `×2`), transferred directly to
+  ///   the current round winner (preserving strict zero-sum).
   RoundPreview previewRound({
     required MatchState state,
     required String? winnerId,
     Set<String> withdrawnIds = const {},
+    Set<String> blindIds = const {},
     bool isDoubled = false,
   }) {
     final stake = isDoubled ? 2 : 1;
@@ -87,6 +100,17 @@ class GameEngine {
           isValid: false,
           stake: stake,
           error: RoundValidationError.invalidWithdrawnPlayer,
+        );
+      }
+    }
+
+    // Every blind (معتم) ID must refer to a currently active player.
+    for (final blindId in blindIds) {
+      if (!activeIds.contains(blindId)) {
+        return RoundPreview(
+          isValid: false,
+          stake: stake,
+          error: RoundValidationError.invalidBlindPlayer,
         );
       }
     }
@@ -129,11 +153,24 @@ class GameEngine {
 
     final deltas = <String, int>{};
     final willBeEliminated = <String>{};
+    final penalizedWithdrawn = <String>{};
     var totalGain = 0;
 
     for (final player in activePlayers) {
       if (withdrawnIds.contains(player.id)) {
-        deltas[player.id] = 0;
+        final isPenalizedWithdraw = blindIds.contains(player.id) ||
+            state.lastRoundWinnerId == player.id;
+        if (isPenalizedWithdraw) {
+          final penalty = player.score < 1 ? player.score : 1;
+          deltas[player.id] = -penalty;
+          totalGain += penalty;
+          penalizedWithdrawn.add(player.id);
+          if (player.score - penalty == 0) {
+            willBeEliminated.add(player.id);
+          }
+        } else {
+          deltas[player.id] = 0;
+        }
         continue;
       }
 
@@ -157,6 +194,7 @@ class GameEngine {
       stake: stake,
       deltas: deltas,
       willBeEliminatedIds: willBeEliminated,
+      penalizedWithdrawnIds: penalizedWithdrawn,
     );
   }
 
@@ -165,12 +203,14 @@ class GameEngine {
     required MatchState state,
     required String winnerId,
     Set<String> withdrawnIds = const {},
+    Set<String> blindIds = const {},
     bool isDoubled = false,
   }) {
     final preview = previewRound(
       state: state,
       winnerId: winnerId,
       withdrawnIds: withdrawnIds,
+      blindIds: blindIds,
       isDoubled: isDoubled,
     );
 
@@ -186,9 +226,19 @@ class GameEngine {
       return player.copyWith(score: player.score + delta);
     }).toList(growable: false);
 
-    // Ordered withdrawn IDs matching player list order for deterministic history.
+    // Ordered IDs matching player list order for deterministic history.
     final orderedWithdrawnIds = state.players
         .where((p) => withdrawnIds.contains(p.id))
+        .map((p) => p.id)
+        .toList(growable: false);
+
+    final orderedBlindIds = state.players
+        .where((p) => blindIds.contains(p.id))
+        .map((p) => p.id)
+        .toList(growable: false);
+
+    final orderedPenalizedWithdrawnIds = state.players
+        .where((p) => preview.penalizedWithdrawnIds.contains(p.id))
         .map((p) => p.id)
         .toList(growable: false);
 
@@ -197,12 +247,21 @@ class GameEngine {
         .map((p) => p.id)
         .toList(growable: false);
 
+    final currentDealerId = state.currentDealer?.id;
+    final nextDealerId = _nextActiveDealerId(
+      players: updatedPlayers,
+      currentDealerId: currentDealerId,
+    );
+
     final record = RoundRecord(
       roundNumber: state.rounds.length + 1,
       winnerId: winnerId,
       withdrawnIds: orderedWithdrawnIds,
+      blindIds: orderedBlindIds,
+      penalizedWithdrawnIds: orderedPenalizedWithdrawnIds,
       isDoubled: isDoubled,
       previousLastWinnerId: state.lastRoundWinnerId,
+      dealerId: currentDealerId,
       deltas: preview.deltas,
       eliminatedInRoundIds: orderedEliminatedIds,
     );
@@ -212,6 +271,7 @@ class GameEngine {
       rounds: [...state.rounds, record],
       startingScore: state.startingScore,
       lastRoundWinnerId: winnerId,
+      currentDealerId: nextDealerId,
     );
 
     assert(
@@ -222,8 +282,23 @@ class GameEngine {
     return nextState;
   }
 
+  /// Manually sets who deals the current round ("ابدأ الفت من هنا") to any active player.
+  MatchState setCurrentDealer(MatchState state, String dealerId) {
+    final target = state.playerById(dealerId);
+    if (target == null || !target.isActive) {
+      return state;
+    }
+    return MatchState(
+      players: state.players,
+      rounds: state.rounds,
+      startingScore: state.startingScore,
+      lastRoundWinnerId: state.lastRoundWinnerId,
+      currentDealerId: dealerId,
+    );
+  }
+
   /// Cleanly reverses the most recent round, restoring scores, previous winner,
-  /// and un-eliminating any player eliminated in that round.
+  /// previous dealer, and un-eliminating any player eliminated in that round.
   MatchState undoLastRound(MatchState state) {
     if (state.rounds.isEmpty) {
       return state;
@@ -239,11 +314,17 @@ class GameEngine {
     final remainingRounds =
         state.rounds.sublist(0, state.rounds.length - 1);
 
+    final restoredDealerId = lastRecord.dealerId ??
+        (restoredPlayers.where((p) => p.isActive).isNotEmpty
+            ? restoredPlayers.firstWhere((p) => p.isActive).id
+            : null);
+
     return MatchState(
       players: restoredPlayers,
       rounds: remainingRounds,
       startingScore: state.startingScore,
       lastRoundWinnerId: lastRecord.previousLastWinnerId,
+      currentDealerId: restoredDealerId,
     );
   }
 
@@ -258,6 +339,27 @@ class GameEngine {
       rounds: const [],
       startingScore: state.startingScore,
       lastRoundWinnerId: null,
+      currentDealerId: resetPlayers.isNotEmpty ? resetPlayers.first.id : null,
     );
+  }
+
+  /// Finds the next active player in seating order after [currentDealerId],
+  /// wrapping around and skipping eliminated players.
+  String? _nextActiveDealerId({
+    required List<Player> players,
+    required String? currentDealerId,
+  }) {
+    if (players.isEmpty) return null;
+    final currentIndex = currentDealerId == null
+        ? -1
+        : players.indexWhere((p) => p.id == currentDealerId);
+
+    for (var offset = 1; offset <= players.length; offset++) {
+      final candidate = players[(currentIndex + offset) % players.length];
+      if (candidate.isActive) {
+        return candidate.id;
+      }
+    }
+    return null;
   }
 }

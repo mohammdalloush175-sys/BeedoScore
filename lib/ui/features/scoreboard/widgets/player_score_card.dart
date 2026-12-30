@@ -13,37 +13,48 @@ class PlayerScoreCard extends StatelessWidget {
     super.key,
     required this.player,
     required this.isLastRoundWinner,
+    required this.isCurrentDealer,
     required this.isSelectedWinner,
     required this.isWithdrawn,
+    required this.isBlind,
     required this.previewDelta,
     required this.willBeEliminated,
     required this.compact,
     required this.onTapSelectWinner,
     required this.onToggleWithdraw,
+    required this.onToggleBlind,
   });
 
   final Player player;
   final bool isLastRoundWinner;
+  final bool isCurrentDealer;
   final bool isSelectedWinner;
   final bool isWithdrawn;
+  final bool isBlind;
   final int? previewDelta;
   final bool willBeEliminated;
   final bool compact;
   final VoidCallback onTapSelectWinner;
   final VoidCallback onToggleWithdraw;
+  final VoidCallback onToggleBlind;
+
+  bool get _isPenalizedWithdraw =>
+      isWithdrawn && (isBlind || isLastRoundWinner);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.beedoColors;
     final verticalPad = compact ? 9.0 : 13.0;
     final horizontalPad = compact ? 12.0 : 14.0;
+    final showOnePointDanger =
+        player.isOnePointDanger && (!isWithdrawn || _isPenalizedWithdraw);
 
     return AnimatedScale(
       scale: isSelectedWinner ? 1.015 : 1.0,
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       child: AnimatedOpacity(
-        opacity: isWithdrawn ? 0.52 : 1.0,
+        opacity: isWithdrawn ? (_isPenalizedWithdraw ? 0.78 : 0.52) : 1.0,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
         child: Material(
@@ -71,9 +82,11 @@ class PlayerScoreCard extends StatelessWidget {
                 border: Border.all(
                   color: isSelectedWinner
                       ? colors.gold
-                      : player.isOnePointDanger && !isWithdrawn
-                          ? colors.coralDanger.withValues(alpha: 0.5)
-                          : colors.border,
+                      : showOnePointDanger || _isPenalizedWithdraw
+                          ? colors.coralDanger.withValues(alpha: 0.55)
+                          : isBlind
+                              ? colors.goldBorder
+                              : colors.border,
                   width: isSelectedWinner ? 1.8 : 1.0,
                 ),
                 boxShadow: isSelectedWinner
@@ -114,6 +127,42 @@ class PlayerScoreCard extends StatelessWidget {
                               const SizedBox(width: 8),
                               const CrownBadge(size: 14),
                             ],
+                            if (isCurrentDealer) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.mintWash,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color:
+                                        colors.mintGain.withValues(alpha: 0.55),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.style_rounded,
+                                      size: 11,
+                                      color: colors.mintGain,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      'الفت',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.mintGain,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         SizedBox(height: compact ? 5 : 7),
@@ -124,8 +173,14 @@ class PlayerScoreCard extends StatelessWidget {
                           children: [
                             _WithdrawToggleChip(
                               isWithdrawn: isWithdrawn,
+                              isPenalized: _isPenalizedWithdraw,
                               compact: compact,
                               onTap: onToggleWithdraw,
+                            ),
+                            _BlindToggleChip(
+                              isBlind: isBlind,
+                              compact: compact,
+                              onTap: onToggleBlind,
                             ),
                             if (isSelectedWinner)
                               Container(
@@ -146,7 +201,7 @@ class PlayerScoreCard extends StatelessWidget {
                                   ),
                                 ),
                               )
-                            else if (player.isOnePointDanger && !isWithdrawn)
+                            else if (showOnePointDanger)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 7,
@@ -184,7 +239,7 @@ class PlayerScoreCard extends StatelessWidget {
                   RollingScore(
                     score: player.score,
                     isWinnerSelected: isSelectedWinner,
-                    isDangerOnePoint: player.isOnePointDanger && !isWithdrawn,
+                    isDangerOnePoint: showOnePointDanger,
                     compact: compact,
                   ),
                 ],
@@ -200,11 +255,92 @@ class PlayerScoreCard extends StatelessWidget {
 class _WithdrawToggleChip extends StatelessWidget {
   const _WithdrawToggleChip({
     required this.isWithdrawn,
+    required this.isPenalized,
     required this.compact,
     required this.onTap,
   });
 
   final bool isWithdrawn;
+  final bool isPenalized;
+  final bool compact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.beedoColors;
+    final Color bgColor = isPenalized
+        ? colors.coralWash
+        : isWithdrawn
+            ? colors.surfaceElevated
+            : colors.background.withValues(alpha: colors.isDark ? 0.55 : 0.9);
+    final Color borderColor = isPenalized
+        ? colors.coralDanger.withValues(alpha: 0.65)
+        : isWithdrawn
+            ? colors.textSecondary.withValues(alpha: 0.65)
+            : colors.border;
+    final Color iconColor = isPenalized
+        ? colors.coralDanger
+        : isWithdrawn
+            ? colors.textPrimary
+            : colors.textMuted;
+    final Color textColor = isPenalized
+        ? colors.coralDanger
+        : isWithdrawn
+            ? colors.textPrimary
+            : colors.textSecondary;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 3 : 4,
+        ),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isWithdrawn
+                  ? Icons.pause_circle_filled_rounded
+                  : Icons.logout_rounded,
+              size: compact ? 13 : 14,
+              color: iconColor,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              isPenalized
+                  ? 'منسحب (-1)'
+                  : isWithdrawn
+                      ? 'منسحب'
+                      : 'انسحاب',
+              style: TextStyle(
+                fontSize: compact ? 11 : 11.5,
+                fontWeight: FontWeight.w700,
+                color: textColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BlindToggleChip extends StatelessWidget {
+  const _BlindToggleChip({
+    required this.isBlind,
+    required this.compact,
+    required this.onTap,
+  });
+
+  final bool isBlind;
   final bool compact;
   final VoidCallback onTap;
 
@@ -221,33 +357,31 @@ class _WithdrawToggleChip extends StatelessWidget {
           vertical: compact ? 3 : 4,
         ),
         decoration: BoxDecoration(
-          color: isWithdrawn
-              ? colors.surfaceElevated
+          color: isBlind
+              ? colors.goldWash
               : colors.background.withValues(alpha: colors.isDark ? 0.55 : 0.9),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isWithdrawn
-                ? colors.textSecondary.withValues(alpha: 0.65)
-                : colors.border,
+            color: isBlind ? colors.gold : colors.border,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              isWithdrawn
-                  ? Icons.pause_circle_filled_rounded
-                  : Icons.logout_rounded,
+              isBlind
+                  ? Icons.visibility_off_rounded
+                  : Icons.visibility_off_outlined,
               size: compact ? 13 : 14,
-              color: isWithdrawn ? colors.textPrimary : colors.textMuted,
+              color: isBlind ? colors.goldBright : colors.textMuted,
             ),
             const SizedBox(width: 4),
             Text(
-              isWithdrawn ? 'منسحب' : 'انسحاب',
+              'معتم',
               style: TextStyle(
                 fontSize: compact ? 11 : 11.5,
                 fontWeight: FontWeight.w700,
-                color: isWithdrawn ? colors.textPrimary : colors.textSecondary,
+                color: isBlind ? colors.goldBright : colors.textSecondary,
               ),
             ),
           ],

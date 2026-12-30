@@ -61,8 +61,43 @@ class _SetupScreenState extends State<SetupScreen> {
                     if (widget.viewModel.shouldShowUpdateBanner)
                       _buildUpdateBanner(colors),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                       child: _buildAddPlayerRow(colors),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.style_rounded,
+                              size: 16,
+                              color: colors.mintGain,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'أدخل اللاعبين بالترتيب كما هم جالسون (باتجاه اليمين) لحساب دور الفت تلقائياً.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: colors.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -441,6 +476,7 @@ class _SetupScreenState extends State<SetupScreen> {
       },
       itemBuilder: (context, index) {
         final name = players[index];
+        final isStartingDealer = index == widget.viewModel.initialDealerIndex;
         return Padding(
           key: ValueKey('draft_player_${index}_$name'),
           padding: const EdgeInsets.only(bottom: 8),
@@ -448,7 +484,11 @@ class _SetupScreenState extends State<SetupScreen> {
             decoration: BoxDecoration(
               color: colors.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: colors.border),
+              border: Border.all(
+                color: isStartingDealer
+                    ? colors.mintGain.withValues(alpha: 0.55)
+                    : colors.border,
+              ),
             ),
             child: Row(
               children: [
@@ -495,6 +535,57 @@ class _SetupScreenState extends State<SetupScreen> {
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                       color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: 'بدء الفت من هذا اللاعب',
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      widget.viewModel.setInitialDealerIndex(index);
+                    },
+                    borderRadius: BorderRadius.circular(999),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isStartingDealer
+                            ? colors.mintWash
+                            : colors.background.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: isStartingDealer
+                              ? colors.mintGain.withValues(alpha: 0.65)
+                              : colors.border,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.style_rounded,
+                            size: 13,
+                            color: isStartingDealer
+                                ? colors.mintGain
+                                : colors.textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'يبدأ الفت',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: isStartingDealer
+                                  ? colors.mintGain
+                                  : colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

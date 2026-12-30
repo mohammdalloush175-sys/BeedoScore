@@ -136,7 +136,14 @@ class _RoundHistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.beedoColors;
     final winnerName = match.playerById(record.winnerId)?.name ?? '—';
-    final withdrawnNames = record.withdrawnIds
+    final dealerName =
+        record.dealerId != null ? match.playerById(record.dealerId!)?.name : null;
+    final withdrawnLabels = record.withdrawnIds.map((id) {
+      final name = match.playerById(id)?.name ?? id;
+      final penalized = record.penalizedWithdrawnIds.contains(id);
+      return penalized ? '$name (-1)' : name;
+    }).toList(growable: false);
+    final blindNames = record.blindIds
         .map((id) => match.playerById(id)?.name ?? id)
         .toList(growable: false);
 
@@ -208,13 +215,35 @@ class _RoundHistoryCard extends StatelessWidget {
               ),
             ],
           ),
-          if (withdrawnNames.isNotEmpty) ...[
+          if (dealerName != null) ...[
             const SizedBox(height: 8),
             Text(
-              'انسحاب: ${withdrawnNames.join('، ')}',
+              'الفت: $dealerName',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: colors.mintGain,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          if (withdrawnLabels.isNotEmpty) ...[
+            SizedBox(height: dealerName != null ? 4 : 8),
+            Text(
+              'انسحاب: ${withdrawnLabels.join('، ')}',
               style: TextStyle(
                 fontSize: 12.5,
                 color: colors.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (blindNames.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'معتم: ${blindNames.join('، ')}',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: colors.goldBright,
                 fontWeight: FontWeight.w600,
               ),
             ),

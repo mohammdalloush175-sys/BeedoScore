@@ -49,8 +49,12 @@ void main() {
     await tester.pumpWidget(BeedoApp(viewModel: vm));
     await tester.pumpAndSettle();
 
-    // Setup screen renders in Arabic
+    // Setup screen renders in Arabic with seating-order note for dealer rotation
     expect(find.text('بيدو'), findsOneWidget);
+    expect(
+      find.textContaining('أدخل اللاعبين بالترتيب كما هم جالسون'),
+      findsOneWidget,
+    );
 
     // Add 3 players
     for (final name in ['أحمد', 'سامي', 'ليلى']) {
@@ -59,14 +63,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Choose 2nd player (سامي) to start dealing ("يبدأ الفت")
+    await tester.tap(find.text('يبدأ الفت').at(1));
+    await tester.pumpAndSettle();
+
     expect(find.text('ابدأ اللعبة'), findsOneWidget);
     await tester.tap(find.text('ابدأ اللعبة'));
     await tester.pumpAndSettle();
 
-    // Scoreboard renders Round 1
+    // Scoreboard renders Round 1 with سامي as current dealer
     expect(find.text('الجولة 1'), findsOneWidget);
+    expect(find.text('الفت على:'), findsOneWidget);
+    expect(vm.activeMatch?.currentDealer?.name, 'سامي');
     expect(find.text('أحمد'), findsOneWidget);
-    expect(find.text('سامي'), findsOneWidget);
+    expect(find.text('سامي'), findsAtLeastNWidgets(2));
     expect(find.text('ليلى'), findsOneWidget);
 
     // Withdraw ليلى (last withdraw chip)
@@ -90,14 +100,36 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('الجولة 2'), findsOneWidget);
+    expect(vm.activeMatch?.currentDealer?.name, 'ليلى');
     expect(find.text('12'), findsOneWidget);
     expect(find.text('8'), findsOneWidget);
     expect(find.text('10'), findsOneWidget);
 
-    // Undo restores Round 1 and all scores back to 10
+    // Round 2: أحمد (previous round winner with crown) withdraws -> auto -1 penalty!
+    await tester.tap(find.text('انسحاب').first);
+    await tester.pumpAndSettle();
+    expect(find.text('منسحب (-1)'), findsOneWidget);
+
+    // Select ليلى as Round 2 winner (tap player card text, avoiding dealer bar text)
+    await tester.tap(find.text('ليلى').last);
+    await tester.pumpAndSettle();
+    expect(find.text('+2'), findsOneWidget);
+    expect(find.text('-1'), findsNWidgets(2));
+
+    // Un-withdraw أحمد, mark ليلى as معتم & انسحاب -> shows منسحب (-1) too
+    await tester.tap(find.text('منسحب (-1)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('معتم').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('انسحاب').last);
+    await tester.pumpAndSettle();
+    expect(find.text('منسحب (-1)'), findsOneWidget);
+
+    // Undo restores Round 1, all scores back to 10, and dealer back to سامي
     await tester.tap(find.text('تراجع'));
     await tester.pumpAndSettle();
     expect(find.text('الجولة 1'), findsOneWidget);
+    expect(vm.activeMatch?.currentDealer?.name, 'سامي');
     expect(find.text('10'), findsNWidgets(3));
 
     // Open Settings sheet from Scoreboard and verify all required items + theme toggle + updates

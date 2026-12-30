@@ -66,11 +66,11 @@ class UpdateService {
   static Future<CurrentAppVersion> _readPackageVersion() async {
     try {
       final info = await PackageInfo.fromPlatform();
-      final code = int.tryParse(info.buildNumber.trim()) ?? 1;
-      final name = info.version.trim().isEmpty ? '1.0.0' : info.version.trim();
+      final code = int.tryParse(info.buildNumber.trim()) ?? 2;
+      final name = info.version.trim().isEmpty ? '1.1.0' : info.version.trim();
       return CurrentAppVersion(versionName: name, versionCode: code);
     } catch (_) {
-      return const CurrentAppVersion(versionName: '1.0.0', versionCode: 1);
+      return const CurrentAppVersion(versionName: '1.1.0', versionCode: 2);
     }
   }
 
